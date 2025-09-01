@@ -1,8 +1,12 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod settings;
+
+use settings::{SettingsManager, AppSettings, KanataConfig, DeviceSettings};
+use std::sync::Mutex;
 use tauri::{
-    CustomMenuItem, Manager, SystemTray, SystemTrayEvent, SystemTrayMenu, SystemTraySubmenu, WindowEvent,
+    CustomMenuItem, Manager, MenuEntry, State, SystemTray, SystemTrayEvent, SystemTrayMenu, SystemTraySubmenu, WindowEvent,
 };
 
 // Tauri commands that we'll implement
@@ -24,10 +28,70 @@ async fn hide_main_window(window: tauri::Window) {
     window.hide().unwrap();
 }
 
+// Settings commands
+#[tauri::command]
+async fn get_settings(settings_manager: State<'_, Mutex<SettingsManager>>) -> Result<AppSettings, String> {
+    let manager = settings_manager.lock().map_err(|e| e.to_string())?;
+    Ok(manager.get_settings().clone())
+}
+
+#[tauri::command]
+async fn update_settings(
+    settings_manager: State<'_, Mutex<SettingsManager>>,
+    new_settings: AppSettings,
+) -> Result<(), String> {
+    let mut manager = settings_manager.lock().map_err(|e| e.to_string())?;
+    manager.update_settings(new_settings).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn add_config(
+    settings_manager: State<'_, Mutex<SettingsManager>>,
+    config: KanataConfig,
+) -> Result<(), String> {
+    let mut manager = settings_manager.lock().map_err(|e| e.to_string())?;
+    manager.add_config(config).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn remove_config(
+    settings_manager: State<'_, Mutex<SettingsManager>>,
+    config_name: String,
+) -> Result<(), String> {
+    let mut manager = settings_manager.lock().map_err(|e| e.to_string())?;
+    manager.remove_config(&config_name).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn set_default_config(
+    settings_manager: State<'_, Mutex<SettingsManager>>,
+    config_name: String,
+) -> Result<(), String> {
+    let mut manager = settings_manager.lock().map_err(|e| e.to_string())?;
+    manager.set_default_config(&config_name).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_default_config(
+    settings_manager: State<'_, Mutex<SettingsManager>>,
+) -> Result<Option<KanataConfig>, String> {
+    let manager = settings_manager.lock().map_err(|e| e.to_string())?;
+    Ok(manager.get_default_config().cloned())
+}
+
+#[tauri::command]
+async fn update_device(
+    settings_manager: State<'_, Mutex<SettingsManager>>,
+    device: DeviceSettings,
+) -> Result<(), String> {
+    let mut manager = settings_manager.lock().map_err(|e| e.to_string())?;
+    manager.update_device(device).map_err(|e| e.to_string())
+}
+
 fn create_system_tray() -> SystemTray {
     // Main menu items
     let show = CustomMenuItem::new("show".to_string(), "Show Kanata Tray");
-    let separator1 = tauri::api::menu::MenuEntry::Separator;
+    let separator1 = MenuEntry::Separator;
     
     // Kanata control items
     let start_kanata = CustomMenuItem::new("start_kanata".to_string(), "▶️ Start Kanata");
@@ -46,7 +110,7 @@ fn create_system_tray() -> SystemTray {
             .add_item(config_default)
             .add_item(config_gaming)
             .add_item(config_work)
-            .add_native_item(tauri::api::menu::MenuEntry::Separator)
+            .add_native_item(MenuEntry::Separator)
             .add_item(config_browse)
     );
     
@@ -60,15 +124,15 @@ fn create_system_tray() -> SystemTray {
         SystemTrayMenu::new()
             .add_item(device_keyboard1)
             .add_item(device_keyboard2)
-            .add_native_item(tauri::api::menu::MenuEntry::Separator)
+            .add_native_item(MenuEntry::Separator)
             .add_item(device_refresh)
     );
     
     // Other menu items
-    let separator2 = tauri::api::menu::MenuEntry::Separator;
+    let separator2 = MenuEntry::Separator;
     let view_logs = CustomMenuItem::new("view_logs".to_string(), "📋 View Logs");
     let settings = CustomMenuItem::new("settings".to_string(), "⚙️ Settings");
-    let separator3 = tauri::api::menu::MenuEntry::Separator;
+    let separator3 = MenuEntry::Separator;
     let quit = CustomMenuItem::new("quit".to_string(), "❌ Quit");
     
     let tray_menu = SystemTrayMenu::new()
@@ -189,7 +253,17 @@ fn update_tray_menu_state(app: &tauri::AppHandle, kanata_running: bool) {
 }
 
 fn main() {
+    // Initialize settings manager
+    let settings_manager = match SettingsManager::new() {
+        Ok(manager) => Mutex::new(manager),
+        Err(e) => {
+            eprintln!("Failed to initialize settings manager: {}", e);
+            std::process::exit(1);
+        }
+    };
+
     tauri::Builder::default()
+        .manage(settings_manager)
         .system_tray(create_system_tray())
         .on_system_tray_event(handle_system_tray_event)
         .on_window_event(|event| match event.event() {
@@ -203,7 +277,14 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_app_version,
             show_main_window,
-            hide_main_window
+            hide_main_window,
+            get_settings,
+            update_settings,
+            add_config,
+            remove_config,
+            set_default_config,
+            get_default_config,
+            update_device
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -71,24 +71,23 @@ git-init:
 	@echo "📁 Initializing Git repository..."
 	git init
 	git add .
-	git commit -m "feat: initial Kanata tray app setup with Tauri + React
-
-🚀 Features:
-- Tauri + React + TypeScript setup
-- System tray with basic menu
-- Project structure for Kanata integration
-- Bun package manager
-- Makefile for easy management
-
-🎯 Planned Features:
-- Config selection with auto-start
-- Device management
-- Real-time log viewer
-- Settings persistence
-
-🤖 Generated with Claude Code
-
-Co-Authored-By: Claude <noreply@anthropic.com>"
+	git commit -m "feat: initial Kanata tray app setup with Tauri + React" \
+		-m "🚀 Features:" \
+		-m "- Tauri + React + TypeScript setup" \
+		-m "- System tray with basic menu" \
+		-m "- Project structure for Kanata integration" \
+		-m "- Bun package manager" \
+		-m "- Makefile for easy management" \
+		-m "" \
+		-m "🎯 Planned Features:" \
+		-m "- Config selection with auto-start" \
+		-m "- Device management" \
+		-m "- Real-time log viewer" \
+		-m "- Settings persistence" \
+		-m "" \
+		-m "🤖 Generated with Claude Code" \
+		-m "" \
+		-m "Co-Authored-By: Claude <noreply@anthropic.com>"
 
 git-push:
 	@echo "🚀 Pushing to GitHub..."
