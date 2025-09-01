@@ -13,8 +13,6 @@ help:
 	@echo "  format      - Format code"
 	@echo "  lint        - Lint code"
 	@echo "  test        - Run tests"
-	@echo "  git-init    - Initialize git repository"
-	@echo "  git-push    - Push to GitHub (jellydn)"
 
 
 # Install dependencies

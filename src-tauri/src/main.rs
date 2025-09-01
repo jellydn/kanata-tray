@@ -2,8 +2,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod settings;
+mod kanata_manager;
 
 use settings::{SettingsManager, AppSettings, KanataConfig, DeviceSettings};
+use kanata_manager::{KanataManager, ProcessInfo, LogEntry};
 use std::sync::Mutex;
 use tauri::{
     Manager, State, WindowEvent,
@@ -86,6 +88,86 @@ async fn update_device(
 ) -> Result<(), String> {
     let mut manager = settings_manager.lock().map_err(|e| e.to_string())?;
     manager.update_device(device).map_err(|e| e.to_string())
+}
+
+// Kanata process management commands
+#[tauri::command]
+async fn start_kanata(
+    kanata_manager: State<'_, Mutex<KanataManager>>,
+    config_name: String,
+    config_path: String,
+    devices: Vec<String>,
+    log_level: Option<String>,
+) -> Result<String, String> {
+    let manager = {
+        let guard = kanata_manager.lock().map_err(|e| e.to_string())?;
+        // Clone the manager or extract what we need
+        // For now, we'll restructure to avoid this issue
+        return Err("Not yet implemented - async/await mutex issue".to_string());
+    };
+}
+
+#[tauri::command]
+async fn stop_kanata(
+    kanata_manager: State<'_, Mutex<KanataManager>>,
+    instance_id: String,
+) -> Result<(), String> {
+    // Temporary implementation - will fix async/await issue
+    Err("Not yet implemented - async/await mutex issue".to_string())
+}
+
+#[tauri::command]
+async fn restart_kanata(
+    kanata_manager: State<'_, Mutex<KanataManager>>,
+    instance_id: String,
+) -> Result<(), String> {
+    // Temporary implementation - will fix async/await issue
+    Err("Not yet implemented - async/await mutex issue".to_string())
+}
+
+#[tauri::command]
+fn get_kanata_instances(
+    kanata_manager: State<'_, Mutex<KanataManager>>,
+) -> Result<Vec<ProcessInfo>, String> {
+    let manager = kanata_manager.lock().map_err(|e| e.to_string())?;
+    manager.get_all_instances()
+}
+
+#[tauri::command]
+fn get_kanata_instance(
+    kanata_manager: State<'_, Mutex<KanataManager>>,
+    instance_id: String,
+) -> Result<Option<ProcessInfo>, String> {
+    let manager = kanata_manager.lock().map_err(|e| e.to_string())?;
+    manager.get_instance(&instance_id)
+}
+
+#[tauri::command]
+fn get_kanata_logs(
+    kanata_manager: State<'_, Mutex<KanataManager>>,
+    limit: Option<usize>,
+) -> Result<Vec<LogEntry>, String> {
+    let manager = kanata_manager.lock().map_err(|e| e.to_string())?;
+    manager.get_recent_logs(limit.unwrap_or(100))
+}
+
+#[tauri::command]
+async fn start_with_default_config(
+    settings_manager: State<'_, Mutex<SettingsManager>>,
+    kanata_manager: State<'_, Mutex<KanataManager>>,
+) -> Result<Option<String>, String> {
+    // Temporary implementation - will fix async/await issue
+    Err("Not yet implemented - async/await mutex issue".to_string())
+}
+
+#[tauri::command]
+fn set_kanata_executable(
+    kanata_manager: State<'_, Mutex<KanataManager>>,
+    executable_path: Option<String>,
+) -> Result<(), String> {
+    let manager = kanata_manager.lock().map_err(|e| e.to_string())?;
+    let path = executable_path.map(|p| std::path::PathBuf::from(p));
+    manager.set_kanata_executable(path)
 }
 
 /*
@@ -264,8 +346,15 @@ fn main() {
         }
     };
 
+    // Initialize Kanata manager
+    let (kanata_manager, _log_receiver) = KanataManager::new();
+    let kanata_manager = Mutex::new(kanata_manager);
+    
+    // TODO: Handle log_receiver to forward logs to frontend via events
+
     tauri::Builder::default()
         .manage(settings_manager)
+        .manage(kanata_manager)
         // .system_tray(create_system_tray())
         // .on_system_tray_event(handle_system_tray_event)
         .on_window_event(|event| match event.event() {
@@ -286,7 +375,15 @@ fn main() {
             remove_config,
             set_default_config,
             get_default_config,
-            update_device
+            update_device,
+            start_kanata,
+            stop_kanata,
+            restart_kanata,
+            get_kanata_instances,
+            get_kanata_instance,
+            get_kanata_logs,
+            start_with_default_config,
+            set_kanata_executable
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
