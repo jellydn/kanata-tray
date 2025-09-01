@@ -2,7 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use tauri::{
-    CustomMenuItem, Manager, SystemTray, SystemTrayEvent, SystemTrayMenu, WindowEvent,
+    CustomMenuItem, Manager, SystemTray, SystemTrayEvent, SystemTrayMenu, SystemTraySubmenu, WindowEvent,
 };
 
 // Tauri commands that we'll implement
@@ -25,15 +25,65 @@ async fn hide_main_window(window: tauri::Window) {
 }
 
 fn create_system_tray() -> SystemTray {
-    let show = CustomMenuItem::new("show".to_string(), "Show");
-    let hide = CustomMenuItem::new("hide".to_string(), "Hide");
-    let quit = CustomMenuItem::new("quit".to_string(), "Quit");
-    let separator = tauri::api::menu::MenuEntry::Separator;
+    // Main menu items
+    let show = CustomMenuItem::new("show".to_string(), "Show Kanata Tray");
+    let separator1 = tauri::api::menu::MenuEntry::Separator;
+    
+    // Kanata control items
+    let start_kanata = CustomMenuItem::new("start_kanata".to_string(), "▶️ Start Kanata");
+    let stop_kanata = CustomMenuItem::new("stop_kanata".to_string(), "⏸️ Stop Kanata").disabled();
+    let restart_kanata = CustomMenuItem::new("restart_kanata".to_string(), "🔄 Restart Kanata").disabled();
+    
+    // Config submenu
+    let config_default = CustomMenuItem::new("config_default".to_string(), "default.kbd");
+    let config_gaming = CustomMenuItem::new("config_gaming".to_string(), "gaming.kbd");
+    let config_work = CustomMenuItem::new("config_work".to_string(), "work.kbd");
+    let config_browse = CustomMenuItem::new("config_browse".to_string(), "Browse...");
+    
+    let config_menu = SystemTraySubmenu::new(
+        "📁 Configs",
+        SystemTrayMenu::new()
+            .add_item(config_default)
+            .add_item(config_gaming)
+            .add_item(config_work)
+            .add_native_item(tauri::api::menu::MenuEntry::Separator)
+            .add_item(config_browse)
+    );
+    
+    // Device submenu
+    let device_keyboard1 = CustomMenuItem::new("device_kb1".to_string(), "✓ Keyboard 1");
+    let device_keyboard2 = CustomMenuItem::new("device_kb2".to_string(), "Keyboard 2");
+    let device_refresh = CustomMenuItem::new("device_refresh".to_string(), "🔄 Refresh");
+    
+    let device_menu = SystemTraySubmenu::new(
+        "🖱️ Devices",
+        SystemTrayMenu::new()
+            .add_item(device_keyboard1)
+            .add_item(device_keyboard2)
+            .add_native_item(tauri::api::menu::MenuEntry::Separator)
+            .add_item(device_refresh)
+    );
+    
+    // Other menu items
+    let separator2 = tauri::api::menu::MenuEntry::Separator;
+    let view_logs = CustomMenuItem::new("view_logs".to_string(), "📋 View Logs");
+    let settings = CustomMenuItem::new("settings".to_string(), "⚙️ Settings");
+    let separator3 = tauri::api::menu::MenuEntry::Separator;
+    let quit = CustomMenuItem::new("quit".to_string(), "❌ Quit");
     
     let tray_menu = SystemTrayMenu::new()
         .add_item(show)
-        .add_item(hide)
-        .add_native_item(separator)
+        .add_native_item(separator1)
+        .add_item(start_kanata)
+        .add_item(stop_kanata)
+        .add_item(restart_kanata)
+        .add_native_item(separator2)
+        .add_submenu(config_menu)
+        .add_submenu(device_menu)
+        .add_native_item(separator2)
+        .add_item(view_logs)
+        .add_item(settings)
+        .add_native_item(separator3)
         .add_item(quit);
 
     SystemTray::new().with_menu(tray_menu)
@@ -60,9 +110,50 @@ fn handle_system_tray_event(app: &tauri::AppHandle, event: SystemTrayEvent) {
                 window.show().unwrap();
                 window.set_focus().unwrap();
             }
-            "hide" => {
+            "start_kanata" => {
+                println!("Starting Kanata...");
+                // TODO: Implement Kanata start logic
+                // For now, just update the tray menu state
+                update_tray_menu_state(app, true);
+            }
+            "stop_kanata" => {
+                println!("Stopping Kanata...");
+                // TODO: Implement Kanata stop logic
+                update_tray_menu_state(app, false);
+            }
+            "restart_kanata" => {
+                println!("Restarting Kanata...");
+                // TODO: Implement Kanata restart logic
+            }
+            "config_default" | "config_gaming" | "config_work" => {
+                println!("Switching to config: {}", id);
+                // TODO: Implement config switching logic
+            }
+            "config_browse" => {
+                println!("Browse for config file...");
+                // TODO: Implement file browser for config selection
+            }
+            "device_kb1" | "device_kb2" => {
+                println!("Toggle device: {}", id);
+                // TODO: Implement device toggle logic
+            }
+            "device_refresh" => {
+                println!("Refreshing device list...");
+                // TODO: Implement device refresh logic
+            }
+            "view_logs" => {
+                println!("Opening log viewer...");
                 let window = app.get_window("main").unwrap();
-                window.hide().unwrap();
+                window.show().unwrap();
+                window.set_focus().unwrap();
+                // TODO: Navigate to logs tab
+            }
+            "settings" => {
+                println!("Opening settings...");
+                let window = app.get_window("main").unwrap();
+                window.show().unwrap();
+                window.set_focus().unwrap();
+                // TODO: Navigate to settings tab
             }
             "quit" => {
                 std::process::exit(0);
@@ -70,6 +161,30 @@ fn handle_system_tray_event(app: &tauri::AppHandle, event: SystemTrayEvent) {
             _ => {}
         },
         _ => {}
+    }
+}
+
+fn update_tray_menu_state(app: &tauri::AppHandle, kanata_running: bool) {
+    let tray_handle = app.tray_handle();
+    
+    if kanata_running {
+        // Update menu items when Kanata is running
+        let _ = tray_handle.get_item("start_kanata").set_enabled(false);
+        let _ = tray_handle.get_item("stop_kanata").set_enabled(true);
+        let _ = tray_handle.get_item("restart_kanata").set_enabled(true);
+        
+        // Update start/stop button text
+        let _ = tray_handle.get_item("start_kanata").set_title("▶️ Start Kanata (Running)");
+        let _ = tray_handle.get_item("stop_kanata").set_title("⏸️ Stop Kanata");
+    } else {
+        // Update menu items when Kanata is stopped
+        let _ = tray_handle.get_item("start_kanata").set_enabled(true);
+        let _ = tray_handle.get_item("stop_kanata").set_enabled(false);
+        let _ = tray_handle.get_item("restart_kanata").set_enabled(false);
+        
+        // Update start/stop button text
+        let _ = tray_handle.get_item("start_kanata").set_title("▶️ Start Kanata");
+        let _ = tray_handle.get_item("stop_kanata").set_title("⏸️ Stop Kanata (Stopped)");
     }
 }
 

@@ -106,7 +106,7 @@ check-rust:
 	@which cargo > /dev/null || (echo "❌ Rust is not installed. Install from https://rustup.rs" && exit 1)
 
 check-tauri:
-	@which tauri > /dev/null || (echo "📦 Installing Tauri CLI..." && cargo install tauri-cli@^1.0)
+	@which tauri > /dev/null || (echo "📦 Installing Tauri CLI..." && cargo install tauri-cli@^1.0 --locked)
 
 check-gh:
 	@which gh > /dev/null || (echo "❌ GitHub CLI is not installed. Install from https://cli.github.com" && exit 1)
