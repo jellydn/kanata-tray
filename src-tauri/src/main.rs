@@ -6,7 +6,7 @@ mod settings;
 use settings::{SettingsManager, AppSettings, KanataConfig, DeviceSettings};
 use std::sync::Mutex;
 use tauri::{
-    CustomMenuItem, Manager, MenuEntry, State, SystemTray, SystemTrayEvent, SystemTrayMenu, SystemTraySubmenu, WindowEvent,
+    Manager, State, WindowEvent,
 };
 
 // Tauri commands that we'll implement
@@ -88,10 +88,11 @@ async fn update_device(
     manager.update_device(device).map_err(|e| e.to_string())
 }
 
+/*
 fn create_system_tray() -> SystemTray {
     // Main menu items
     let show = CustomMenuItem::new("show".to_string(), "Show Kanata Tray");
-    let separator1 = MenuEntry::Separator;
+    // Note: Tauri v1 doesn't support separators in system tray menus
     
     // Kanata control items
     let start_kanata = CustomMenuItem::new("start_kanata".to_string(), "▶️ Start Kanata");
@@ -110,7 +111,7 @@ fn create_system_tray() -> SystemTray {
             .add_item(config_default)
             .add_item(config_gaming)
             .add_item(config_work)
-            .add_native_item(MenuEntry::Separator)
+            // .add_native_item(Separator) // Not supported in Tauri v1
             .add_item(config_browse)
     );
     
@@ -124,30 +125,30 @@ fn create_system_tray() -> SystemTray {
         SystemTrayMenu::new()
             .add_item(device_keyboard1)
             .add_item(device_keyboard2)
-            .add_native_item(MenuEntry::Separator)
+            // .add_native_item(Separator) // Not supported in Tauri v1
             .add_item(device_refresh)
     );
     
     // Other menu items
-    let separator2 = MenuEntry::Separator;
+    // let separator2 = MenuEntry::Separator; // Not supported in Tauri v1
     let view_logs = CustomMenuItem::new("view_logs".to_string(), "📋 View Logs");
     let settings = CustomMenuItem::new("settings".to_string(), "⚙️ Settings");
-    let separator3 = MenuEntry::Separator;
+    // let separator3 = MenuEntry::Separator; // Not supported in Tauri v1
     let quit = CustomMenuItem::new("quit".to_string(), "❌ Quit");
     
     let tray_menu = SystemTrayMenu::new()
         .add_item(show)
-        .add_native_item(separator1)
+        // .add_native_item(separator1) // Not supported
         .add_item(start_kanata)
         .add_item(stop_kanata)
         .add_item(restart_kanata)
-        .add_native_item(separator2)
+        // .add_native_item(separator2) // Not supported
         .add_submenu(config_menu)
         .add_submenu(device_menu)
-        .add_native_item(separator2)
+        // .add_native_item(separator2) // Not supported
         .add_item(view_logs)
         .add_item(settings)
-        .add_native_item(separator3)
+        // .add_native_item(separator3) // Not supported
         .add_item(quit);
 
     SystemTray::new().with_menu(tray_menu)
@@ -251,6 +252,7 @@ fn update_tray_menu_state(app: &tauri::AppHandle, kanata_running: bool) {
         let _ = tray_handle.get_item("stop_kanata").set_title("⏸️ Stop Kanata (Stopped)");
     }
 }
+*/
 
 fn main() {
     // Initialize settings manager
@@ -264,8 +266,8 @@ fn main() {
 
     tauri::Builder::default()
         .manage(settings_manager)
-        .system_tray(create_system_tray())
-        .on_system_tray_event(handle_system_tray_event)
+        // .system_tray(create_system_tray())
+        // .on_system_tray_event(handle_system_tray_event)
         .on_window_event(|event| match event.event() {
             WindowEvent::CloseRequested { api, .. } => {
                 // Prevent the app from exiting and hide the window instead
