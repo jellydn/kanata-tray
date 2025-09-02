@@ -6,7 +6,8 @@ mod kanata_manager;
 
 use settings::{SettingsManager, AppSettings, KanataConfig, DeviceSettings};
 use kanata_manager::{KanataManager, ProcessInfo, LogEntry};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex as StdMutex};
+use tokio::sync::Mutex as TokioMutex;
 use tauri::{
     Manager, State, WindowEvent,
 };
@@ -32,14 +33,14 @@ async fn hide_main_window(window: tauri::Window) {
 
 // Settings commands
 #[tauri::command]
-async fn get_settings(settings_manager: State<'_, Mutex<SettingsManager>>) -> Result<AppSettings, String> {
+async fn get_settings(settings_manager: State<'_, StdMutex<SettingsManager>>) -> Result<AppSettings, String> {
     let manager = settings_manager.lock().map_err(|e| e.to_string())?;
     Ok(manager.get_settings().clone())
 }
 
 #[tauri::command]
 async fn update_settings(
-    settings_manager: State<'_, Mutex<SettingsManager>>,
+    settings_manager: State<'_, StdMutex<SettingsManager>>,
     new_settings: AppSettings,
 ) -> Result<(), String> {
     let mut manager = settings_manager.lock().map_err(|e| e.to_string())?;
@@ -48,7 +49,7 @@ async fn update_settings(
 
 #[tauri::command]
 async fn add_config(
-    settings_manager: State<'_, Mutex<SettingsManager>>,
+    settings_manager: State<'_, StdMutex<SettingsManager>>,
     config: KanataConfig,
 ) -> Result<(), String> {
     let mut manager = settings_manager.lock().map_err(|e| e.to_string())?;
@@ -57,7 +58,7 @@ async fn add_config(
 
 #[tauri::command]
 async fn remove_config(
-    settings_manager: State<'_, Mutex<SettingsManager>>,
+    settings_manager: State<'_, StdMutex<SettingsManager>>,
     config_name: String,
 ) -> Result<(), String> {
     let mut manager = settings_manager.lock().map_err(|e| e.to_string())?;
@@ -66,7 +67,7 @@ async fn remove_config(
 
 #[tauri::command]
 async fn set_default_config(
-    settings_manager: State<'_, Mutex<SettingsManager>>,
+    settings_manager: State<'_, StdMutex<SettingsManager>>,
     config_name: String,
 ) -> Result<(), String> {
     let mut manager = settings_manager.lock().map_err(|e| e.to_string())?;
@@ -75,7 +76,7 @@ async fn set_default_config(
 
 #[tauri::command]
 async fn get_default_config(
-    settings_manager: State<'_, Mutex<SettingsManager>>,
+    settings_manager: State<'_, StdMutex<SettingsManager>>,
 ) -> Result<Option<KanataConfig>, String> {
     let manager = settings_manager.lock().map_err(|e| e.to_string())?;
     Ok(manager.get_default_config().cloned())
@@ -83,7 +84,7 @@ async fn get_default_config(
 
 #[tauri::command]
 async fn update_device(
-    settings_manager: State<'_, Mutex<SettingsManager>>,
+    settings_manager: State<'_, StdMutex<SettingsManager>>,
     device: DeviceSettings,
 ) -> Result<(), String> {
     let mut manager = settings_manager.lock().map_err(|e| e.to_string())?;
@@ -93,81 +94,97 @@ async fn update_device(
 // Kanata process management commands
 #[tauri::command]
 async fn start_kanata(
-    kanata_manager: State<'_, Mutex<KanataManager>>,
+    kanata_manager: State<'_, Arc<TokioMutex<KanataManager>>>,
     config_name: String,
     config_path: String,
     devices: Vec<String>,
     log_level: Option<String>,
 ) -> Result<String, String> {
-    let manager = {
-        let guard = kanata_manager.lock().map_err(|e| e.to_string())?;
-        // Clone the manager or extract what we need
-        // For now, we'll restructure to avoid this issue
-        return Err("Not yet implemented - async/await mutex issue".to_string());
-    };
+    let manager = kanata_manager.lock().await;
+    manager.start_instance(
+        config_name,
+        config_path,
+        devices,
+        log_level.unwrap_or_else(|| "info".to_string()),
+    ).await
 }
 
 #[tauri::command]
 async fn stop_kanata(
-    kanata_manager: State<'_, Mutex<KanataManager>>,
+    kanata_manager: State<'_, Arc<TokioMutex<KanataManager>>>,
     instance_id: String,
 ) -> Result<(), String> {
-    // Temporary implementation - will fix async/await issue
-    Err("Not yet implemented - async/await mutex issue".to_string())
+    let manager = kanata_manager.lock().await;
+    manager.stop_instance(&instance_id).await
 }
 
 #[tauri::command]
 async fn restart_kanata(
-    kanata_manager: State<'_, Mutex<KanataManager>>,
+    kanata_manager: State<'_, Arc<TokioMutex<KanataManager>>>,
     instance_id: String,
 ) -> Result<(), String> {
-    // Temporary implementation - will fix async/await issue
-    Err("Not yet implemented - async/await mutex issue".to_string())
+    let manager = kanata_manager.lock().await;
+    manager.restart_instance(&instance_id).await
 }
 
 #[tauri::command]
-fn get_kanata_instances(
-    kanata_manager: State<'_, Mutex<KanataManager>>,
+async fn get_kanata_instances(
+    kanata_manager: State<'_, Arc<TokioMutex<KanataManager>>>,
 ) -> Result<Vec<ProcessInfo>, String> {
-    let manager = kanata_manager.lock().map_err(|e| e.to_string())?;
-    manager.get_all_instances()
+    let manager = kanata_manager.lock().await;
+    manager.get_all_instances().await
 }
 
 #[tauri::command]
-fn get_kanata_instance(
-    kanata_manager: State<'_, Mutex<KanataManager>>,
+async fn get_kanata_instance(
+    kanata_manager: State<'_, Arc<TokioMutex<KanataManager>>>,
     instance_id: String,
 ) -> Result<Option<ProcessInfo>, String> {
-    let manager = kanata_manager.lock().map_err(|e| e.to_string())?;
-    manager.get_instance(&instance_id)
+    let manager = kanata_manager.lock().await;
+    manager.get_instance(&instance_id).await
 }
 
 #[tauri::command]
-fn get_kanata_logs(
-    kanata_manager: State<'_, Mutex<KanataManager>>,
+async fn get_kanata_logs(
+    kanata_manager: State<'_, Arc<TokioMutex<KanataManager>>>,
     limit: Option<usize>,
 ) -> Result<Vec<LogEntry>, String> {
-    let manager = kanata_manager.lock().map_err(|e| e.to_string())?;
-    manager.get_recent_logs(limit.unwrap_or(100))
+    let manager = kanata_manager.lock().await;
+    manager.get_recent_logs(limit.unwrap_or(100)).await
 }
 
 #[tauri::command]
 async fn start_with_default_config(
-    settings_manager: State<'_, Mutex<SettingsManager>>,
-    kanata_manager: State<'_, Mutex<KanataManager>>,
+    settings_manager: State<'_, StdMutex<SettingsManager>>,
+    kanata_manager: State<'_, Arc<TokioMutex<KanataManager>>>,
 ) -> Result<Option<String>, String> {
-    // Temporary implementation - will fix async/await issue
-    Err("Not yet implemented - async/await mutex issue".to_string())
+    let default_config = {
+        let manager = settings_manager.lock().map_err(|e| e.to_string())?;
+        manager.get_default_config().cloned()
+    };
+
+    if let Some(config) = default_config {
+        let kanata_manager = kanata_manager.lock().await;
+        let instance_id = kanata_manager.start_instance(
+            config.name.clone(),
+            config.path,
+            vec![], // No specific devices for auto-start
+            "info".to_string(),
+        ).await?;
+        Ok(Some(instance_id))
+    } else {
+        Ok(None)
+    }
 }
 
 #[tauri::command]
-fn set_kanata_executable(
-    kanata_manager: State<'_, Mutex<KanataManager>>,
+async fn set_kanata_executable(
+    kanata_manager: State<'_, Arc<TokioMutex<KanataManager>>>,
     executable_path: Option<String>,
 ) -> Result<(), String> {
-    let manager = kanata_manager.lock().map_err(|e| e.to_string())?;
+    let manager = kanata_manager.lock().await;
     let path = executable_path.map(|p| std::path::PathBuf::from(p));
-    manager.set_kanata_executable(path)
+    manager.set_kanata_executable(path).await
 }
 
 /*
@@ -339,7 +356,7 @@ fn update_tray_menu_state(app: &tauri::AppHandle, kanata_running: bool) {
 fn main() {
     // Initialize settings manager
     let settings_manager = match SettingsManager::new() {
-        Ok(manager) => Mutex::new(manager),
+        Ok(manager) => StdMutex::new(manager),
         Err(e) => {
             eprintln!("Failed to initialize settings manager: {}", e);
             std::process::exit(1);
@@ -348,7 +365,7 @@ fn main() {
 
     // Initialize Kanata manager
     let (kanata_manager, _log_receiver) = KanataManager::new();
-    let kanata_manager = Mutex::new(kanata_manager);
+    let kanata_manager = Arc::new(TokioMutex::new(kanata_manager));
     
     // TODO: Handle log_receiver to forward logs to frontend via events
 

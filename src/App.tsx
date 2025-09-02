@@ -1,13 +1,17 @@
 import { invoke } from "@tauri-apps/api/tauri";
 import { useState } from "react";
 import "./App.css";
+import { ConfigSelector } from "./components/ConfigSelector";
 import { Settings } from "./components/Settings";
+import { useKanata } from "./hooks/useKanata";
 import { useSettings } from "./hooks/useSettings";
 
 function App() {
 	const [version, setVersion] = useState<string>("");
 	const [showSettings, setShowSettings] = useState(false);
+	const [showConfigSelector, setShowConfigSelector] = useState(false);
 	const { settings } = useSettings();
+	const { hasRunningInstances } = useKanata();
 
 	const getVersion = async () => {
 		try {
@@ -37,6 +41,9 @@ function App() {
 
 			<div className="row">
 				<button onClick={hideWindow}>Hide to Tray</button>
+				<button onClick={() => setShowConfigSelector(true)}>
+					Manage Kanata
+				</button>
 				<button onClick={() => setShowSettings(true)}>Settings</button>
 			</div>
 
@@ -80,6 +87,12 @@ function App() {
 				</div>
 			)}
 
+			{showConfigSelector && (
+				<div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+					<ConfigSelector onClose={() => setShowConfigSelector(false)} />
+				</div>
+			)}
+
 			{settings && (
 				<div className="row">
 					<div className="status-bar">
@@ -88,6 +101,10 @@ function App() {
 							{settings.default_config && (
 								<span> | Default config: {settings.default_config}</span>
 							)}
+							<span>
+								{" "}
+								| Kanata: {hasRunningInstances ? "🟢 Running" : "⚪ Stopped"}
+							</span>
 						</p>
 					</div>
 				</div>

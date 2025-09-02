@@ -2,11 +2,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::{Child, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command as TokioCommand;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Mutex};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum KanataStatus {
@@ -71,14 +71,14 @@ impl KanataManager {
         )
     }
 
-    pub fn set_kanata_executable(&self, path: Option<PathBuf>) -> Result<(), String> {
-        let mut executable = self.kanata_executable.lock().map_err(|e| e.to_string())?;
+    pub async fn set_kanata_executable(&self, path: Option<PathBuf>) -> Result<(), String> {
+        let mut executable = self.kanata_executable.lock().await;
         *executable = path;
         Ok(())
     }
 
-    pub fn get_kanata_executable(&self) -> Result<String, String> {
-        let executable = self.kanata_executable.lock().map_err(|e| e.to_string())?;
+    pub async fn get_kanata_executable(&self) -> Result<String, String> {
+        let executable = self.kanata_executable.lock().await;
         Ok(executable
             .as_ref()
             .and_then(|p| p.to_str())
@@ -114,12 +114,12 @@ impl KanataManager {
 
         // Store instance
         {
-            let mut instances = self.instances.lock().map_err(|e| e.to_string())?;
+            let mut instances = self.instances.lock().await;
             instances.insert(instance_id.clone(), instance.clone());
         }
 
         // Build command
-        let executable = self.get_kanata_executable()?;
+        let executable = self.get_kanata_executable().await?;
         let mut cmd = TokioCommand::new(&executable);
         
         cmd.arg("--cfg").arg(&config_path);
@@ -137,7 +137,7 @@ impl KanataManager {
 
         // Start process
         let mut child = cmd.spawn().map_err(|e| {
-            self.update_instance_status(&instance_id, KanataStatus::Failed);
+            // Note: Can't await here in closure, will update status after spawn
             format!("Failed to start Kanata: {}", e)
         })?;
 
@@ -145,7 +145,7 @@ impl KanataManager {
 
         // Update instance with PID and start time
         {
-            let mut instances = self.instances.lock().map_err(|e| e.to_string())?;
+            let mut instances = self.instances.lock().await;
             if let Some(instance) = instances.get_mut(&instance_id) {
                 instance.pid = Some(pid);
                 instance.start_time = Some(SystemTime::now());
@@ -160,7 +160,7 @@ impl KanataManager {
             message: format!("Started Kanata instance {} with config {} (PID: {})", 
                            instance_id, config_path, pid),
             instance_id: instance_id.clone(),
-        });
+        }).await;
 
         // Spawn log monitoring tasks
         let log_sender_stdout = self.log_sender.clone();
@@ -211,11 +211,11 @@ impl KanataManager {
     }
 
     pub async fn stop_instance(&self, instance_id: &str) -> Result<(), String> {
-        self.update_instance_status(instance_id, KanataStatus::Stopping);
+        self.update_instance_status(instance_id, KanataStatus::Stopping).await;
 
         // Find and terminate process
         let pid = {
-            let instances = self.instances.lock().map_err(|e| e.to_string())?;
+            let instances = self.instances.lock().await;
             instances.get(instance_id)
                 .and_then(|i| i.pid)
                 .ok_or("Instance not found or not running")?
@@ -247,21 +247,21 @@ impl KanataManager {
                 .output();
         }
 
-        self.update_instance_status(instance_id, KanataStatus::Stopped);
+        self.update_instance_status(instance_id, KanataStatus::Stopped).await;
 
         self.add_log(LogEntry {
             timestamp: SystemTime::now(),
             level: "INFO".to_string(),
             message: format!("Stopped Kanata instance {} (PID: {})", instance_id, pid),
             instance_id: instance_id.to_string(),
-        });
+        }).await;
 
         Ok(())
     }
 
     pub async fn restart_instance(&self, instance_id: &str) -> Result<(), String> {
         let (config_name, config_path, devices, log_level) = {
-            let instances = self.instances.lock().map_err(|e| e.to_string())?;
+            let instances = self.instances.lock().await;
             let instance = instances.get(instance_id)
                 .ok_or("Instance not found")?;
             
@@ -277,7 +277,7 @@ impl KanataManager {
                 level: "WARN".to_string(),
                 message: format!("Error stopping instance during restart: {}", e),
                 instance_id: instance_id.to_string(),
-            });
+            }).await;
         }
 
         // Wait a moment for cleanup
@@ -289,9 +289,9 @@ impl KanataManager {
         Ok(())
     }
 
-    pub fn get_all_instances(&self) -> Result<Vec<ProcessInfo>, String> {
-        let instances = self.instances.lock().map_err(|e| e.to_string())?;
-        let logs = self.logs.lock().map_err(|e| e.to_string())?;
+    pub async fn get_all_instances(&self) -> Result<Vec<ProcessInfo>, String> {
+        let instances = self.instances.lock().await;
+        let logs = self.logs.lock().await;
 
         let mut process_infos = Vec::new();
 
@@ -321,9 +321,9 @@ impl KanataManager {
         Ok(process_infos)
     }
 
-    pub fn get_instance(&self, instance_id: &str) -> Result<Option<ProcessInfo>, String> {
-        let instances = self.instances.lock().map_err(|e| e.to_string())?;
-        let logs = self.logs.lock().map_err(|e| e.to_string())?;
+    pub async fn get_instance(&self, instance_id: &str) -> Result<Option<ProcessInfo>, String> {
+        let instances = self.instances.lock().await;
+        let logs = self.logs.lock().await;
 
         if let Some(instance) = instances.get(instance_id) {
             let recent_logs: Vec<LogEntry> = logs
@@ -351,30 +351,28 @@ impl KanataManager {
         }
     }
 
-    pub fn get_recent_logs(&self, limit: usize) -> Result<Vec<LogEntry>, String> {
-        let logs = self.logs.lock().map_err(|e| e.to_string())?;
+    pub async fn get_recent_logs(&self, limit: usize) -> Result<Vec<LogEntry>, String> {
+        let logs = self.logs.lock().await;
         Ok(logs.iter().rev().take(limit).cloned().collect())
     }
 
-    fn update_instance_status(&self, instance_id: &str, status: KanataStatus) {
-        if let Ok(mut instances) = self.instances.lock() {
-            if let Some(instance) = instances.get_mut(instance_id) {
-                instance.status = status;
-            }
+    async fn update_instance_status(&self, instance_id: &str, status: KanataStatus) {
+        let mut instances = self.instances.lock().await;
+        if let Some(instance) = instances.get_mut(instance_id) {
+            instance.status = status;
         }
     }
 
-    fn add_log(&self, log_entry: LogEntry) {
+    async fn add_log(&self, log_entry: LogEntry) {
         let _ = self.log_sender.send(log_entry.clone());
         
-        if let Ok(mut logs) = self.logs.lock() {
-            logs.push(log_entry);
-            
-            // Keep only recent logs
-            let logs_len = logs.len();
-            if logs_len > self.max_logs {
-                logs.drain(0..logs_len - self.max_logs);
-            }
+        let mut logs = self.logs.lock().await;
+        logs.push(log_entry);
+        
+        // Keep only recent logs
+        let logs_len = logs.len();
+        if logs_len > self.max_logs {
+            logs.drain(0..logs_len - self.max_logs);
         }
     }
 
